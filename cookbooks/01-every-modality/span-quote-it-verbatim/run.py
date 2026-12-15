@@ -3,12 +3,10 @@
     python3 run.py
 """
 import pathlib
-import sys
+
+from bivia import Bivia
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "lib"))
-from bivia import bivia  # noqa: E402
-
 policy = (HERE / "data" / "policy.txt").read_text(encoding="utf-8")
 
 QUESTIONS = [
@@ -19,14 +17,14 @@ QUESTIONS = [
     "Does the policy cover a rental car?",
 ]
 
+client = Bivia()
+
 for question in QUESTIONS:
-    r = bivia("/span", {"state": policy, "question": question})
-    spans = r["response"].get("value") or []
+    res = client.decisions.span(state=policy, question=question)
+    spans = res.value or []
     print(f"\n{question}")
-    if r["http"] != 200:
-        print(f"  HTTP {r['http']}: {str(r['response'])[:200]}")
-    elif not spans:
+    if not spans:
         print("  (no quote: the policy doesn't say)")
     for s in spans:
         # The offsets index into the exact string we sent, so slicing proves the quote is verbatim.
-        print(f"  policy[{s['start']}:{s['end']}] = {s['text']!r}  verbatim={policy[s['start']:s['end']] == s['text']}")
+        print(f"  policy[{s.start}:{s.end}] = {s.text!r}  verbatim={policy[s.start:s.end] == s.text}")

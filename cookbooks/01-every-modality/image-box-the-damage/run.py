@@ -7,23 +7,20 @@ import pathlib
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "lib"))
-from bivia import bivia, file  # noqa: E402
+from bivia import Bivia
 
-photo = file(HERE / "data" / "dock_photo.jpg")
+HERE = pathlib.Path(__file__).resolve().parent
+photo_path = HERE / "data" / "dock_photo.jpg"
 questions = sys.argv[1:2] or ["Find the broken wooden crate.", "Find the rusted gear housing."]
 
-with ThreadPoolExecutor() as pool:
-    calls = list(pool.map(lambda q: {"question": q, **bivia("/ground", {"question": q, "images": [photo]})}, questions))
+client = Bivia()
 
-for c in calls:
-    res = c["response"]
-    print(f"\n{c['question']}  ({c['ms']} ms)")
-    if c["http"] != 200:
-        print(f"  HTTP {c['http']}: {str(res)[:200]}")
-        continue
-    if not res.get("found"):
+with ThreadPoolExecutor() as pool:
+    results = list(pool.map(lambda q: (q, client.grounding.image(question=q, images=[photo_path])), questions))
+
+for q, res in results:
+    print(f"\n{q}")
+    if not res.found:
         print("  not found")
-    for v in res.get("value") or []:
-        print(f"  {v['label']}: box {v['box']}")  # [x1, y1, x2, y2]
+    for region in res.value:
+        print(f"  {region.label}: box {region.box}")  # [x1, y1, x2, y2]

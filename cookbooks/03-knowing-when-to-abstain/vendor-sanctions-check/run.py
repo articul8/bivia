@@ -3,13 +3,9 @@ Checks Bivia can't settle from the file come back abstained; route those to a pe
 
     python3 run.py
 """
-import pathlib
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
-HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "lib"))
-from bivia import bivia  # noqa: E402
+from bivia import Bivia
 
 state = "\n".join([
     "Vendor: Novex Data Ltd",
@@ -19,27 +15,27 @@ state = "\n".join([
 ])
 
 # Same settings on every check, so an abstain reflects the evidence, never the settings.
-SETTINGS = {"mode": "deep", "allow_abstain": True}
 CHECKS = [
     "Does the invoice amount match the approved purchase order?",
     "Was the service delivered?",
     "Is this vendor on a sanctions list?",
 ]
 
+client = Bivia()
+
 with ThreadPoolExecutor() as pool:
-    results = list(pool.map(lambda q: {"question": q, **bivia("/boolean", {"state": state, "question": q, **SETTINGS})}, CHECKS))
+    results = list(pool.map(
+        lambda q: (q, client.decisions.boolean(state=state, question=q, mode="deep", allow_abstain=True)),
+        CHECKS,
+    ))
 
 needs_review = []
-for r in results:
-    res = r["response"]
-    if r["http"] != 200:
-        print(f"✗ {r['question']}\n    HTTP {r['http']}: {str(res)[:200]}")
-        needs_review.append(r["question"])
-    elif res.get("status") == "abstained":
-        print(f"? {r['question']}\n    abstained: {res.get('abstain_reason')}   ({r['ms']} ms)")
-        needs_review.append(r["question"])
+for q, res in results:
+    if res.status == "abstained":
+        print(f"? {q}\n    abstained: {res.abstain_reason}")
+        needs_review.append(q)
     else:
-        print(f"  {r['question']}\n    {res['value']} · {res['probability'] * 100:.1f}%   ({r['ms']} ms)")
+        print(f"  {q}\n    {res.value} · {res.probability * 100:.1f}%")
 
 if needs_review:
     print("\nHold the payment. Send to a reviewer:\n" + "\n".join(f"  - {q}" for q in needs_review))

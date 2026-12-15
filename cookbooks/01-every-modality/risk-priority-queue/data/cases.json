@@ -1,0 +1,14 @@
+[
+  {
+    "id": "CASE-101",
+    "text": "User asks how to export a CSV of last month's invoices from the dashboard."
+  },
+  {
+    "id": "CASE-102",
+    "text": "Production webhook deliveries have been failing with 500 errors for 40 minutes across our EU checkout flow. Revenue is impacted."
+  },
+  {
+    "id": "CASE-103",
+    "text": "Customer noticed a typo on the settings page and also asked whether SSO is available on the Enterprise plan."
+  }
+]

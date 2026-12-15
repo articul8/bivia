@@ -1,58 +1,59 @@
 openapi: 3.1.0
 info:
   title: Bivia API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    The Bivia API provides calibrated, typed decisions with confidence scores and
-    evidence — not free-form text. Ask a question with context (text, images, audio,
-    documents, or signals), and get back a structured answer: yes/no, pick-one,
-    numeric score, multi-select, or text span — each with a probability distribution
-    and an honest abstention when the model isn't confident enough.
+    Bivia is a multimodal decision model that evaluates text, images, documents,
+    audio, video, and numeric signals and returns calibrated decisions.
 
-    ## Decision types
+    ### Core decisions
 
-    | Endpoint | What it returns |
+    | Endpoint | What it does |
     |---|---|
-    | `POST /boolean` | `yes` or `no` with P(value) |
-    | `POST /choice`  | One label from your list, with distribution |
-    | `POST /decide`  | Auto-detects the best type from the question |
-    | `POST /score`   | A number on your scale, with per-level mass |
-    | `POST /set`     | Zero or more labels (multi-select) |
-    | `POST /span`    | Character offsets into the input text |
-    | `POST /extract` | Exact field values copied from document text, with offsets |
-    | `POST /ground`  | Bounding boxes in an image or temporal intervals in a video |
-    | `POST /ds`      | Decision over profiled numeric signals |
-    | `POST /v1/systemone` | Multiple named typed answers in a single batch call |
+    | `POST /decide` | Automatically infers the decision type based on the question |
+    | `POST /boolean` | Answers yes or no |
+    | `POST /choice` | Picks one option from a list |
+    | `POST /score` | Rates on a numeric scale |
+    | `POST /set` | Selects every option that applies |
+
+    ### Evidence & grounding
+
+    | Endpoint | What it does |
+    |---|---|
+    | `POST /span` | Highlights the text that answers the question |
+    | `POST /extract` | Copies exact field values from text or documents |
+    | `POST /ground` | Locates objects in an image or moments in a video |
+
+    ### Audio, signals & batching
+
+    | Endpoint | What it does |
+    |---|---|
+    | `POST /audio/attribute` | Classifies emotion, recording quality, or sound events in audio |
+    | `POST /ds` | Analyzes raw numeric signals for decisions, insights, or event timing |
+    | `POST /v1/systemone` | Answers multiple questions of different types in one request |
 
     ## Key concepts
 
-    - **Calibrated** — probabilities are meaningful, not just softmax scores.
-    - **Abstention** — when the model is unsure, `status` is `abstained` and `value`
-      is `null`. This is a feature: you always know whether to trust the answer.
-    - **Multimodal** — attach text (`state`), images, documents, audio, or raw signals.
-      The decision is made over whatever you provide.
-    - **Evidence** — responses include `evidence.spans` with character offsets back
-      into the input, so you can trace the reasoning.
-    - **Typed and chainable** — every answer has a machine-readable type and value,
-      ready to drive downstream logic without parsing.
+    - **Calibrated confidence:** Probabilities reflect real-world likelihoods so you can set thresholds you trust.
+    - **Honest abstention:** When evidence is weak or conflicting, status is abstained and value is null, with an abstain reason explaining why.
+    - **Multimodal:** Combine text, images, documents, audio, video, and numeric signals via JSON or multipart file uploads.
+    - **Supporting evidence:** Deep mode runs independent verification and quotes the exact supporting text from your input.
 
     ## Modes
 
-    - **`fast`** (default) — single-pass inference. Lowest latency.
-    - **`deep`** — adds a verification step. Higher confidence on hard questions,
-      at the cost of extra latency.
+    - **Fast (default):** Single pass when clear, adding a brief reasoning step only when ambiguous. Pass `think: false` for a guaranteed single pass.
+    - **Deep:** Runs reasoning, independent verification, and returns supporting evidence.
 
     ## Model
 
-    The current model is **`dec-1`** (Bivia foundation decision model). The model
-    identifier is returned in every response and can be discovered via `GET /v1/models`.
+    The current model is **dec-1** (returned in every response and discoverable via `GET /v1/models`).
   contact:
     name: Articul8 AI
     url: https://articul8.ai
     email: support@articul8.ai
   license:
-    name: Proprietary
-    url: https://articul8.ai/eula
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
 
 servers:
   - url: https://api.articul8.ai/bivia
@@ -71,10 +72,13 @@ tags:
     description: |
       Point at what supports an answer: extract text spans, exact
       document fields, image bounding boxes, and video temporal intervals.
+  - name: Audio
+    description: |
+      Paralinguistic audio attribute classification (emotion, recording condition,
+      and non-speech sound events).
   - name: Data Science
     description: |
-      Decisions over raw numeric signals. The server profiles the signal and folds
-      the analysis into context before deciding.
+      Decisions, deterministic insights, and temporal localization over raw numeric signals.
   - name: Batch
     description: |
       Ask multiple typed questions against the same context in a single request.
@@ -102,10 +106,11 @@ paths:
       operationId: createBooleanDecision
       summary: Yes / no decision
       description: |
-        Returns `yes` or `no` with a calibrated probability. `probability` is P(value),
-        not always P(yes) — if the answer is `no`, then `probability` is P(no).
+        Answers a binary yes or no question with calibrated confidence.
 
-        The `distribution` object always contains both `yes` and `no` keys summing to 1.
+        Probability reflects confidence in the chosen answer (for example, if value
+        is no, probability is the likelihood of no), and distribution always includes
+        both yes and no summing to 1.
       requestBody:
         required: true
         content:
@@ -136,23 +141,28 @@ paths:
                   question: Is the caller asking to cancel their subscription?
                   audio:
                     - url: https://example.com/support-call.wav
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DecisionMultipartUpload"
       responses:
         "200":
-          description: 'Decision envelope with `type: "boolean"`.'
+          description: 'Decision envelope with `type: "boolean"`, or a `QuestionBatchResponse` when `question` is an array.'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BooleanDecision"
+                anyOf:
+                  - $ref: "#/components/schemas/BooleanDecision"
+                  - $ref: "#/components/schemas/QuestionBatchResponse"
               examples:
                 answered:
                   summary: Confident answer
                   value:
                     type: boolean
-                    value: "no"
+                    value: "yes"
                     probability: 0.94
                     distribution:
-                      "yes": 0.06
-                      "no": 0.94
+                      "yes": 0.94
+                      "no": 0.06
                     status: answered
                     abstain_reason: null
                     mode: fast
@@ -195,6 +205,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -206,10 +218,10 @@ paths:
       operationId: createChoiceDecision
       summary: Pick one from a list
       description: |
-        Selects the best option from your `choices` list. Returns the chosen label,
-        P(choice), and the full distribution over all options.
+        Picks exactly one option from a list of 2 to 26 choices.
 
-        At least 2 choices are required. More than 26 is rejected (422).
+        Returns the selected label, its calibrated probability, and the full
+        probability distribution across every option summing to 1.
       requestBody:
         required: true
         content:
@@ -244,41 +256,51 @@ paths:
                   choices: [billing, refunds, technical]
                   audio:
                     - url: https://example.com/support-call.wav
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DecisionMultipartUpload"
       responses:
         "200":
-          description: 'Decision envelope with `type: "choice"`.'
+          description: 'Decision envelope with `type: "choice"`, or a `QuestionBatchResponse` when `question` is an array.'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ChoiceDecision"
-              example:
-                type: choice
-                value: billing
-                probability: 0.93
-                distribution:
-                  billing: 0.93
-                  refunds: 0.04
-                  technical: 0.03
-                status: answered
-                abstain_reason: null
-                mode: fast
-                think_allowed: true
-                thought: false
-                verification:
-                  performed: false
-                  result: not_applicable
-                evidence:
-                  spans: []
-                latency_ms: 110.0
-                model: dec-1
-                input_tokens: 320
-                billable_tokens: 1000
+                anyOf:
+                  - $ref: "#/components/schemas/ChoiceDecision"
+                  - $ref: "#/components/schemas/QuestionBatchResponse"
+              examples:
+                answered:
+                  summary: Confident answer
+                  value:
+                    type: choice
+                    value: billing
+                    probability: 0.996
+                    distribution:
+                      billing: 0.996
+                      refunds: 0.002
+                      technical: 0.002
+                    status: answered
+                    abstain_reason: null
+                    mode: fast
+                    think_allowed: true
+                    thought: false
+                    verification:
+                      performed: false
+                      result: not_applicable
+                    evidence:
+                      spans: []
+                    latency_ms: 110.0
+                    model: dec-1
+                    input_tokens: 320
+                    billable_tokens: 1000
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -290,17 +312,11 @@ paths:
       operationId: createDecision
       summary: Auto-detect decision type
       description: |
-        Analyzes the question and automatically selects the best decision type
-        (boolean, choice, score, etc.) and extracts options when applicable.
+        Infers the best decision type and candidate options directly from your question,
+        then returns a calibrated answer along with how the question was interpreted.
 
-        Use this when you don't know the answer type in advance. The response
-        `type` field tells you which type was selected.
-
-        Provide `outcomes` to constrain the options; otherwise the model infers
-        them from the question text. At least 2 outcomes are required when provided.
-        More than 26 is rejected (422). Without `outcomes`, a question about the
-        attached images (e.g., "Where is the red square?") can return a grounding
-        response (`type: "ground"`), and `read_as` reports how the question was framed.
+        Pass `outcomes` (2 to 26 items) to constrain the allowed answers, or omit it
+        to let Bivia choose the type automatically (boolean, choice, score, or grounding).
       requestBody:
         required: true
         content:
@@ -308,17 +324,17 @@ paths:
             schema:
               $ref: "#/components/schemas/DecideRequest"
             examples:
-              text_only:
+              auto_detect:
+                summary: Auto-detect type and options
+                value:
+                  state: 502 gateway errors on checkout immediately after the infrastructure deploy.
+                  question: "Which team should handle this: Infra, Billing, or Growth?"
+              explicit_outcomes:
                 summary: Explicit outcomes
                 value:
                   state: Patient has fever, cough, and a right lower lobe infiltrate on chest x-ray.
                   question: Most likely diagnosis?
                   outcomes: [common cold, pneumonia, healthy]
-              auto_detect:
-                summary: Let the model infer type and options
-                value:
-                  state: The quarterly revenue was $4.2M, up 15% from last quarter.
-                  question: Is this a good quarter?
               with_image:
                 summary: Decide over an image
                 value:
@@ -340,11 +356,15 @@ paths:
                   outcomes: [issue refund, escalate to supervisor, close ticket]
                   audio:
                     - url: https://example.com/support-call.wav
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DecisionMultipartUpload"
       responses:
         "200":
           description: |
             Decision envelope. The `type` field indicates which decision type was selected
-            (`decide`, `boolean`, `choice`, `score`, etc.).
+            (`decide`, `boolean`, `choice`, `score`, etc.), or a `QuestionBatchResponse`
+            when `question` is an array.
           content:
             application/json:
               schema:
@@ -354,30 +374,35 @@ paths:
                   - $ref: "#/components/schemas/SetDecision"
                   - $ref: "#/components/schemas/SpanDecision"
                   - $ref: "#/components/schemas/GroundDecision"
+                  - $ref: "#/components/schemas/QuestionBatchResponse"
               examples:
                 answered:
                   summary: Confident answer
                   value:
-                    type: decide
-                    value: pneumonia
-                    probability: 0.99
+                    type: choice
+                    value: Infra
+                    probability: 0.996
                     distribution:
-                      common cold: 0.01
-                      pneumonia: 0.99
-                      healthy: 0.0
+                      Infra: 0.996
+                      Billing: 0.002
+                      Growth: 0.002
                     status: answered
                     abstain_reason: null
                     mode: fast
-                    think_allowed: false
-                    thought: false
+                    think_allowed: true
+                    thought: true
                     verification:
                       performed: false
                       result: not_applicable
                     evidence:
                       spans: []
+                    read_as:
+                      read_as: choice
+                      question: Which team should handle this
+                      choices: [Infra, Billing, Growth]
                     latency_ms: 110.0
                     model: dec-1
-                    input_tokens: 380
+                    input_tokens: 167
                     billable_tokens: 1000
                 abstained:
                   summary: Model abstains
@@ -408,6 +433,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -419,19 +446,11 @@ paths:
       operationId: createScoreDecision
       summary: Numeric score on a scale
       description: |
-        Returns the expected value on a numeric scale defined by `range` (default
-        `[0, 1]`), divided into `buckets` evenly spaced levels (default 11). The
-        `levels` object shows the probability mass at each level.
+        Rates something on a numeric scale. Configure the range (default 0 to 1)
+        and number of evenly spaced buckets (default 11, between 2 and 26).
 
-        There is no single `probability` field for scores; instead, the full
-        distribution is in `levels`. `buckets` must be at least 2.
-
-        If the question text does not already name both range endpoints, the server
-        appends "Answer on a numeric scale from {lo} to {hi}." so the model sees the
-        scale.
-
-        Audio is accepted only on deployments that transcribe speech; otherwise a
-        request with `audio` returns `503`.
+        Returns the weighted average as value along with the probability of each
+        bucket in levels.
       requestBody:
         required: true
         content:
@@ -477,48 +496,58 @@ paths:
                   buckets: 11
                   audio:
                     - url: https://example.com/support-call.wav
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DecisionMultipartUpload"
       responses:
         "200":
-          description: 'Decision envelope with `type: "score"`.'
+          description: 'Decision envelope with `type: "score"`, or a `QuestionBatchResponse` when `question` is an array.'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ScoreDecision"
-              example:
-                type: score
-                value: 0.7
-                levels:
-                  "0": 0.02
-                  "0.1": 0.03
-                  "0.2": 0.05
-                  "0.3": 0.05
-                  "0.4": 0.05
-                  "0.5": 0.1
-                  "0.6": 0.15
-                  "0.7": 0.2
-                  "0.8": 0.15
-                  "0.9": 0.1
-                  "1": 0.1
-                status: answered
-                abstain_reason: null
-                mode: fast
-                think_allowed: false
-                thought: false
-                verification:
-                  performed: false
-                  result: not_applicable
-                evidence:
-                  spans: []
-                latency_ms: 95.0
-                model: dec-1
-                input_tokens: 290
-                billable_tokens: 1000
+                anyOf:
+                  - $ref: "#/components/schemas/ScoreDecision"
+                  - $ref: "#/components/schemas/QuestionBatchResponse"
+              examples:
+                answered:
+                  summary: Confident answer
+                  value:
+                    type: score
+                    value: 0.97
+                    levels:
+                      "0": 0.008
+                      "0.1": 0.006
+                      "0.2": 0.011
+                      "0.3": 0.005
+                      "0.4": 0.003
+                      "0.5": 0.002
+                      "0.6": 0.002
+                      "0.7": 0.003
+                      "0.8": 0.002
+                      "0.9": 0.001
+                      "1": 0.959
+                    status: answered
+                    abstain_reason: null
+                    mode: fast
+                    think_allowed: false
+                    thought: false
+                    verification:
+                      performed: false
+                      result: not_applicable
+                    evidence:
+                      spans: []
+                    latency_ms: 95.0
+                    model: dec-1
+                    input_tokens: 290
+                    billable_tokens: 1000
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -530,12 +559,10 @@ paths:
       operationId: createSetDecision
       summary: Multi-select from a list
       description: |
-        Independent yes/no probability per option (not a distribution that sums to 1).
-        `value` contains every option whose probability is at least 0.5, in request
-        order. The `probabilities` map shows the independent P(applies) for each option.
+        Selects every option that applies from a list.
 
-        Audio is accepted only on deployments that transcribe speech; otherwise a
-        request with `audio` returns `503`.
+        Each option is evaluated independently (so probabilities do not sum to 1),
+        and every option with a probability of 0.5 or higher is included in value.
       requestBody:
         required: true
         content:
@@ -570,40 +597,50 @@ paths:
                   options: [billing, cancellation, refund, technical support]
                   audio:
                     - url: https://example.com/support-call.wav
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DecisionMultipartUpload"
       responses:
         "200":
-          description: 'Decision envelope with `type: "set"`.'
+          description: 'Decision envelope with `type: "set"`, or a `QuestionBatchResponse` when `question` is an array.'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SetDecision"
-              example:
-                type: set
-                value: [cancel, refund]
-                probabilities:
-                  cancel: 0.93
-                  refund: 0.87
-                  status: 0.11
-                status: answered
-                abstain_reason: null
-                mode: fast
-                think_allowed: true
-                thought: false
-                verification:
-                  performed: false
-                  result: not_applicable
-                evidence:
-                  spans: []
-                latency_ms: 450.0
-                model: dec-1
-                input_tokens: 310
-                billable_tokens: 1000
+                anyOf:
+                  - $ref: "#/components/schemas/SetDecision"
+                  - $ref: "#/components/schemas/QuestionBatchResponse"
+              examples:
+                answered:
+                  summary: Confident answer
+                  value:
+                    type: set
+                    value: [cancel, refund]
+                    probabilities:
+                      cancel: 0.893
+                      refund: 0.995
+                      status: 0.085
+                    status: answered
+                    abstain_reason: null
+                    mode: fast
+                    think_allowed: true
+                    thought: false
+                    verification:
+                      performed: false
+                      result: not_applicable
+                    evidence:
+                      spans: []
+                    latency_ms: 450.0
+                    model: dec-1
+                    input_tokens: 310
+                    billable_tokens: 1000
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -615,57 +652,69 @@ paths:
       operationId: createSpanDecision
       summary: Locate text spans in the input
       description: |
-        Returns character offset ranges into `state` that answer the question.
-        `value` is an array of `{start, end, text}` objects, where `text` is the
-        quoted substring from the input.
+        Finds the exact parts of the input text that answer your question and
+        returns their start and end character offsets with the quoted substring.
 
-        `/span` always runs in fast mode. Sending `mode: "deep"` or `think: true`
-        is rejected (422).
+        Always runs in fast mode with reasoning disabled. Passing deep mode or
+        think enabled returns HTTP 422.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/SpanRequest"
-            example:
-              state: This agreement renews automatically for one year unless either party cancels.
-              question: Where is the auto-renewal clause?
+            examples:
+              contract_clause:
+                summary: Locate a contract clause
+                value:
+                  state: This Master Services Agreement takes effect on January 1, 2026 for an initial term of twelve months. Fees are invoiced annually and payable within thirty days of receipt. This agreement renews automatically for successive one-year periods unless either party provides written notice at least sixty days prior to expiration. All disputes shall be governed by the laws of the State of Delaware.
+                  question: Where is the auto-renewal clause?
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DecisionMultipartUpload"
       responses:
         "200":
-          description: 'Decision envelope with `type: "span"`.'
+          description: 'Decision envelope with `type: "span"`, or a `QuestionBatchResponse` when `question` is an array.'
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SpanDecision"
-              example:
-                type: span
-                value:
-                  - start: 0
-                    end: 78
-                    text: This agreement renews automatically for one year unless either party cancels.
-                status: answered
-                abstain_reason: null
-                mode: fast
-                think_allowed: false
-                thought: false
-                verification:
-                  performed: false
-                  result: not_applicable
-                evidence:
-                  spans:
-                    - start: 0
-                      end: 78
-                      text: This agreement renews automatically for one year unless either party cancels.
-                latency_ms: 80.0
-                model: dec-1
-                input_tokens: 220
-                billable_tokens: 1000
+                anyOf:
+                  - $ref: "#/components/schemas/SpanDecision"
+                  - $ref: "#/components/schemas/QuestionBatchResponse"
+              examples:
+                answered:
+                  summary: Confident answer
+                  value:
+                    type: span
+                    value:
+                      - start: 171
+                        end: 323
+                        text: This agreement renews automatically for successive one-year periods unless either party provides written notice at least sixty days prior to expiration.
+                    status: answered
+                    abstain_reason: null
+                    mode: fast
+                    think_allowed: false
+                    thought: false
+                    verification:
+                      performed: false
+                      result: not_applicable
+                    evidence:
+                      spans:
+                        - start: 171
+                          end: 323
+                          text: This agreement renews automatically for successive one-year periods unless either party provides written notice at least sixty days prior to expiration.
+                    latency_ms: 80.0
+                    model: dec-1
+                    input_tokens: 220
+                    billable_tokens: 1000
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -677,12 +726,13 @@ paths:
     post:
       tags: [Evidence]
       operationId: extractFields
-      summary: Extract field values from a document
+      summary: Extract field values from text or documents
       description: |
-        Extracts one field (`question`) or multiple fields (`fields`) from `state` or
-        attached `documents`, returning the exact text from the document along with its
-        character offsets (`start`, `end`). Values are copied directly from the source,
-        never paraphrased or generated.
+        Copies exact values for one field (question) or several fields (fields) out
+        of text or attached documents, along with their character offsets.
+
+        Values are copied verbatim from the source without paraphrasing. Images are
+        not supported on this route (HTTP 422).
       requestBody:
         required: true
         content:
@@ -706,6 +756,9 @@ paths:
                   question: termination notice period
                   documents:
                     - url: https://example.com/contract.pdf
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ExtractMultipartUpload"
       responses:
         "200":
           description: Successful Response. `ExtractResult` for `question`, `ExtractFieldsResult` for `fields`.
@@ -762,6 +815,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -773,16 +828,15 @@ paths:
     post:
       tags: [Evidence]
       operationId: createGroundingDecision
-      summary: Visual grounding — locate objects in images or video
+      summary: Locate objects in images or moments in video
       description: |
-        Open-vocabulary visual grounding over images or video clips. Finds objects matching `question` in the
-        provided image(s) and returns bounding boxes.
+        Finds where an object or event appears inside an image or a video clip.
 
-        - **Images (`images`)** — finds regions matching `question` and returns
-          `{label, box: [x1, y1, x2, y2]}` normalized to `[0, 1000]`.
-        - **Video (`video`)** — scans a clip for objects (`kind: "object"`, returning
-          `start`, `end`, `peak_t`, and peak-frame `boxes`) or events (`kind: "event"`,
-          returning `onset_t` timestamps).
+        For images, returns bounding boxes as coordinates on a 0 to 1000 scale
+        (fast mode returns the single best match; deep mode returns every match).
+
+        For video, object mode returns start and end timestamps with bounding boxes
+        on the clearest frame, and event mode returns timestamps where the event begins.
       requestBody:
         required: true
         content:
@@ -810,6 +864,9 @@ paths:
                   kind: object
                   video:
                     url: https://example.com/clip.mp4
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/GroundMultipartUpload"
       responses:
         "200":
           description: 'Grounding envelope (`type: "ground"` for images, `type: "video_ground"` for video).'
@@ -860,6 +917,130 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/Overloaded"
+
+  # ── Audio ──────────────────────────────────────────────────────
+
+  /audio/attribute:
+    post:
+      tags: [Audio]
+      operationId: classifyAudioAttribute
+      summary: Classify audio emotion, quality, or sound events
+      description: |
+        Detects how an audio clip sounds rather than transcribing spoken words.
+        Accepts a single WAV audio clip via JSON or multipart upload (does not accept
+        text, images, documents, video, or signals).
+
+        Choose one of three modes using attr. Use emotion to classify speaker tone
+        across 6 classes (angry, disgusted, fearful, happy, neutral, sad). Use
+        condition to assess recording quality across 9 classes (accented, clean,
+        inaudible, low_snr, noisy, out_of_scope, overlapping, silence, wrong_language).
+        Use sound_event to detect non-speech background sounds across 16 classes
+        (alarm, applause, bell, cat, cough, dog, engine, footsteps, glass, knock,
+        laughter, music, no, typing, water, yes).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AudioAttributeRequest"
+            examples:
+              emotion:
+                summary: Speaker emotion
+                value:
+                  attr: emotion
+                  audio:
+                    - url: https://example.com/support-call.wav
+              condition:
+                summary: Recording quality (condition)
+                value:
+                  attr: condition
+                  audio:
+                    - url: https://example.com/voicemail.wav
+              sound_event:
+                summary: Background sound event
+                value:
+                  attr: sound_event
+                  audio:
+                    - url: https://example.com/factory-floor.wav
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/AudioMultipartUpload"
+      responses:
+        "200":
+          description: 'Audio attribute classification result with `type: "attribute"`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AudioAttributeDecision"
+              examples:
+                emotion:
+                  summary: Speaker emotion
+                  value:
+                    type: attribute
+                    attribute: emotion
+                    value: angry
+                    label: angry
+                    scores:
+                      angry: 0.84
+                      disgusted: 0.0
+                      fearful: 0.0
+                      happy: 0.05
+                      neutral: 0.11
+                      sad: 0.0
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    input_tokens: 169
+                    image_tokens: 0
+                    billable_tokens: 1000
+                condition:
+                  summary: Recording quality (condition)
+                  value:
+                    type: attribute
+                    attribute: condition
+                    value: noisy
+                    label: noisy
+                    scores:
+                      clean: 0.08
+                      noisy: 0.86
+                      low_snr: 0.06
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    input_tokens: 169
+                    image_tokens: 0
+                    billable_tokens: 1000
+                sound_event:
+                  summary: Background sound event
+                  value:
+                    type: attribute
+                    attribute: sound_event
+                    value: alarm
+                    label: alarm
+                    scores:
+                      alarm: 0.92
+                      bell: 0.05
+                      engine: 0.03
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    input_tokens: 169
+                    image_tokens: 0
+                    billable_tokens: 1000
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -871,64 +1052,187 @@ paths:
     post:
       tags: [Data Science]
       operationId: createDataDecision
-      summary: Decision from raw signals
+      summary: Decisions, insights, or event timing over raw signals
       description: |
-        Analyzes raw numeric series (`signals`) and answers your `question` using the
-        candidate answers in `options`.
+        Analyzes raw numeric time-series data (such as sensor readings, telemetry,
+        or equipment logs) directly without converting numbers to text first. Pass
+        arrays in JSON or upload CSV and JSON files via multipart.
 
-        Use `kind` to choose the answer format: `set` (default, select all that apply),
-        `choice` (pick one), or `boolean` (yes/no).
+        Choose the mode with kind. Use set (default), choice, or boolean to make
+        calibrated decisions over candidate options. Use insights to surface ranked
+        statistical findings such as trends, outliers, change-points, and repeating
+        patterns. Use when to pinpoint exact sample indices and timestamps where
+        spikes or level shifts occur.
+
+        When both kind and options are omitted, Bivia automatically chooses insights
+        or when based on your question. Insights and when ignore mode and think.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/DataDecisionRequest"
-            example:
-              signals:
-                - name: temperature
-                  data: [[72.1, 73.5, 89.2, 91.0, 88.5, 72.0]]
-                  fs: 1
-              question: Which analysis method fits this signal?
-              kind: choice
-              options: ["spectral analysis (FFT)", "linear regression"]
-              think: false
+            examples:
+              choice:
+                summary: Pick best analysis method (choice)
+                value:
+                  signals:
+                    - name: temperature
+                      data: [[72.1, 73.5, 89.2, 91.0, 88.5, 72.0]]
+                      fs: 1
+                  question: Which analysis method fits this signal?
+                  kind: choice
+                  options: ["spectral analysis (FFT)", "linear regression"]
+              insights:
+                summary: Surface trends and outliers (insights)
+                value:
+                  signals:
+                    - name: spindle_load
+                      data: [[20.1, 20.3, 20.5, 21.2, 24.8, 29.1, 35.4, 41.0]]
+                      fs: 1.0
+                  question: What stands out in this signal?
+                  kind: insights
+              when:
+                summary: Pinpoint spikes and shifts (when)
+                value:
+                  signals:
+                    - name: vibration
+                      data: [[1.0, 1.1, 0.9, 1.0, 1.1, 9.8, 1.0, 1.1, 0.9, 1.0]]
+                      fs: 10.0
+                  question: When did the signal spike or shift?
+                  kind: when
+              boolean:
+                summary: Yes or no check (boolean)
+                value:
+                  signals:
+                    - name: vibration
+                      data: [[1.0, 1.1, 0.9, 1.0, 1.1, 9.8, 1.0, 1.1, 0.9, 1.0]]
+                      fs: 10.0
+                  question: Is this sensor operating normally?
+                  kind: boolean
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/SignalMultipartUpload"
       responses:
         "200":
-          description: Standard decision envelope.
+          description: Decision envelope (`set`, `choice`, `boolean`), `InsightsDecision` (`insights`), or `LocalizationDecision` (`when`).
           content:
             application/json:
               schema:
                 anyOf:
                   - $ref: "#/components/schemas/SetDecision"
                   - $ref: "#/components/schemas/CategoricalDecision"
-              example:
-                type: choice
-                value: linear regression
-                probability: 0.88
-                distribution:
-                  "spectral analysis (FFT)": 0.12
-                  linear regression: 0.88
-                status: answered
-                abstain_reason: null
-                mode: fast
-                think_allowed: false
-                thought: false
-                verification:
-                  performed: false
-                  result: not_applicable
-                evidence:
-                  spans: []
-                latency_ms: 140.0
-                model: dec-1
-                input_tokens: 224
-                billable_tokens: 1000
+                  - $ref: "#/components/schemas/InsightsDecision"
+                  - $ref: "#/components/schemas/LocalizationDecision"
+              examples:
+                choice:
+                  summary: Choice decision
+                  value:
+                    type: choice
+                    value: linear regression
+                    probability: 0.88
+                    distribution:
+                      "spectral analysis (FFT)": 0.12
+                      linear regression: 0.88
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    mode: fast
+                    think_allowed: false
+                    thought: false
+                    verification:
+                      performed: false
+                      result: not_applicable
+                    evidence:
+                      spans: []
+                    latency_ms: 140.0
+                    model: dec-1
+                    policy: fast-1
+                    input_tokens: 224
+                    image_tokens: 0
+                    billable_tokens: 1000
+                insights:
+                  summary: Ranked statistical insights
+                  value:
+                    type: insights
+                    value:
+                      - "a strong upward trend (+130% from start to end)"
+                      - "about 12% of the points are outliers (one-off spikes)"
+                    insights:
+                      - category: trend
+                        finding: "a strong upward trend (+130% from start to end)"
+                        confidence: 0.999
+                        evidence: "Mann-Kendall tau=+1.00, p=0.001"
+                      - category: outliers
+                        finding: "about 12% of the points are outliers (one-off spikes)"
+                        confidence: 0.625
+                        evidence: "robust-MAD outlier fraction=0.125"
+                    summary: "The clearest thing in the data is a strong upward trend (+130% from start to end). It also shows about 12% of the points are outliers (one-off spikes)."
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    input_tokens: 8
+                    image_tokens: 0
+                    billable_tokens: 1000
+                when:
+                  summary: Event timing (when)
+                  value:
+                    type: localization
+                    value:
+                      - signal: vibration
+                        kind: spike
+                        at:
+                          index: 5
+                          seconds: 0.5
+                        span:
+                          start:
+                            index: 5
+                            seconds: 0.5
+                          end:
+                            index: 5
+                            seconds: 0.5
+                        detail: "an unusual value (9.80)"
+                        confidence: 0.8
+                    summary: "The notable moments: an unusual value (9.80) around 0s."
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    input_tokens: 10
+                    image_tokens: 0
+                    billable_tokens: 1000
+                boolean:
+                  summary: Yes or no decision (boolean)
+                  value:
+                    type: boolean
+                    value: "no"
+                    probability: 0.996
+                    distribution:
+                      "yes": 0.004
+                      "no": 0.996
+                    status: answered
+                    abstain: false
+                    abstain_reason: null
+                    mode: fast
+                    think_allowed: true
+                    thought: false
+                    verification:
+                      performed: false
+                      result: not_applicable
+                    evidence:
+                      spans: []
+                    latency_ms: 47.8
+                    model: dec-1
+                    input_tokens: 2553
+                    image_tokens: 0
+                    billable_tokens: 2553
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -942,40 +1246,59 @@ paths:
       operationId: createBatchDecision
       summary: Multiple typed questions in one request
       description: |
-        Send one context (`state`, plus optional images/documents/signals) and many
-        named questions. Each question is independently typed and answered.
+        Define a dictionary of named questions, each with its own decision type,
+        and get all answers back under the same names in one JSON request. Multipart
+        uploads are not supported on this route; pass files as URLs or base64.
 
-        **Question types:** `boolean` (or `noul` / `bool`), `choice`, `score`, `set`,
-        `box` (visual grounding). Unknown types are rejected (422).
+        Supported question types are boolean (or noul / bool), choice, score, set,
+        and box (visual grounding). Unknown types return HTTP 422. Boolean answers
+        come back with type noul where probability is the likelihood of yes.
 
-        **Defaults:** fast mode, no thinking, no abstention. Set `mode: "deep"` to
-        enable abstention (`abstained: true` is then possible on individual answers).
-
-        Each question is metered independently; `usage.billable_tokens` is the sum
-        of per-question minimums.
+        By default, System One runs in fast mode without reasoning or abstention.
+        Set mode to deep to enable abstention on individual answers. Shared context
+        tokens are encoded once, with a 1,000-token minimum per request.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/BatchRequest"
-            example:
-              state: I was double-charged and support never replied.
-              questions:
-                team:
-                  type: choice
-                  instructions: Which team?
-                  criteria:
-                    billing: Billing disputes and invoices
-                    tech: Product defects
-                    sales: New purchases
-                urgent:
-                  type: boolean
-                  instructions: Is this urgent?
-                risk:
-                  type: score
-                  instructions: Churn risk from 0 to 1
-                  buckets: 5
+            examples:
+              mixed_types:
+                summary: Mixed decision types over text
+                value:
+                  state: I was double-charged and support never replied.
+                  questions:
+                    team:
+                      type: choice
+                      instructions: Which team?
+                      criteria:
+                        billing: Billing disputes and invoices
+                        tech: Product defects
+                        sales: New purchases
+                    urgent:
+                      type: boolean
+                      instructions: Is this urgent?
+                    risk:
+                      type: score
+                      instructions: Churn risk
+                      levels: [low, normal, elevated, high, critical]
+              multiple_documents:
+                summary: Multiple questions across multiple documents
+                value:
+                  documents:
+                    - url: https://example.com/msa.pdf
+                    - url: https://example.com/order-form.pdf
+                  questions:
+                    auto_renew:
+                      type: boolean
+                      instructions: Does either document mention auto-renewal?
+                    liability:
+                      type: choice
+                      instructions: Is liability capped?
+                      criteria:
+                        "yes": Liability is capped
+                        "no": Liability is uncapped
       responses:
         "200":
           description: Named answers keyed by question name.
@@ -983,44 +1306,103 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BatchResponse"
-              example:
-                model: dec-1
-                answers:
-                  team:
-                    type: choice
-                    choice: billing
-                    confidence: 0.93
-                    probabilities:
-                      billing: 0.93
-                      tech: 0.04
-                      sales: 0.03
-                    abstained: false
-                  urgent:
-                    type: noul
-                    probability: 0.88
-                    confidence: 0.88
-                    abstained: false
-                  risk:
-                    type: score
-                    score: 0.75
-                    confidence: 0.6
-                    distribution:
-                      "0": 0.05
-                      "0.25": 0.1
-                      "0.5": 0.2
-                      "0.75": 0.6
-                      "1": 0.05
-                    abstained: false
-                usage:
-                  questions: 3
-                  input_tokens: 1200
-                  billable_tokens: 3000
+              examples:
+                mixed_types:
+                  summary: Mixed decision types over text
+                  value:
+                    model: dec-1
+                    model_version: "0.2.0"
+                    answers:
+                      team:
+                        type: choice
+                        choice: billing
+                        confidence: 0.93
+                        probabilities:
+                          billing: 0.93
+                          tech: 0.04
+                          sales: 0.03
+                        abstain: false
+                        abstain_reason: null
+                        abstained: false
+                      urgent:
+                        type: noul
+                        noul: 0.88
+                        probability: 0.88
+                        confidence: 0.88
+                        abstain: false
+                        abstain_reason: null
+                        abstained: false
+                      risk:
+                        type: score
+                        score: 3.38
+                        confidence: 0.49
+                        legend:
+                          "0": low
+                          "1": normal
+                          "2": elevated
+                          "3": high
+                          "4": critical
+                        probabilities:
+                          "0": 0.01
+                          "1": 0.01
+                          "2": 0.06
+                          "3": 0.43
+                          "4": 0.49
+                        distribution:
+                          "0": 0.01
+                          "0.25": 0.01
+                          "0.5": 0.06
+                          "0.75": 0.43
+                          "1": 0.49
+                        abstain: false
+                        abstain_reason: null
+                        abstained: false
+                    usage:
+                      questions: 3
+                      context_tokens: 18
+                      input_tokens: 63
+                      processed_tokens: 554
+                      output_tokens: 0
+                      billable_tokens: 1000
+                multiple_documents:
+                  summary: Multiple questions across multiple documents
+                  value:
+                    model: dec-1
+                    model_version: "0.2.0"
+                    answers:
+                      auto_renew:
+                        type: noul
+                        noul: 0.995
+                        probability: 0.995
+                        confidence: 0.995
+                        abstain: false
+                        abstain_reason: null
+                        abstained: false
+                      liability:
+                        type: choice
+                        choice: "yes"
+                        confidence: 0.993
+                        probabilities:
+                          "yes": 0.993
+                          "no": 0.007
+                        abstain: false
+                        abstain_reason: null
+                        abstained: false
+                    usage:
+                      questions: 2
+                      context_tokens: 66
+                      input_tokens: 87
+                      processed_tokens: 259
+                      output_tokens: 0
+                      billable_tokens: 1000
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/ServerError"
         "503":
@@ -1035,7 +1417,7 @@ paths:
       summary: Discover available decision types and modalities
       description: |
         Returns the model's supported decision types, input modalities, evidence
-        modes, and whether abstention is enabled — for this deployment.
+        modes, and whether abstention is enabled: for this deployment.
       responses:
         "200":
           description: Capabilities document.
@@ -1057,6 +1439,9 @@ paths:
                     available: true
                   audio:
                     available: true
+                  signals:
+                    available: true
+                    endpoint: /ds
                 evidence:
                   text_spans: /span -> value:[{start,end,text}]
                   available: true
@@ -1089,7 +1474,9 @@ paths:
               example:
                 models:
                   - name: bivia
-                    description: Bivia — foundation decision model (System-One compatible).
+                    version: "0.2.0"
+                    aliases: [bivia-latest, dec-1, dec-latest]
+                    description: Bivia - foundation decision model (System-One compatible).
                     release_date: "2026-10-20"
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -1149,11 +1536,6 @@ paths:
 
 components:
   securitySchemes:
-    ApiKey:
-      type: apiKey
-      in: header
-      name: apikey
-      description: API key in the `apikey` header.
     bearerAuth:
       type: http
       scheme: bearer
@@ -1163,7 +1545,7 @@ components:
   responses:
     Unprocessable:
       description: |
-        The request is syntactically valid but semantically invalid — for example,
+        The request is syntactically valid but semantically invalid: for example,
         too many options (> 26), an unknown question type, or an invalid mode value.
       content:
         application/json:
@@ -1207,18 +1589,132 @@ components:
           example:
             error: payload too large
             limit_mb: 256
+    RateLimited:
+      description: Rate limit exceeded. Back off and retry after the indicated delay.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+            example: "1"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+          example:
+            message: Rate limit exceeded
     ServerError:
       description: Unexpected server error. Retrying may succeed; report persistent errors with the request id.
 
   schemas:
+    # ── Multipart file upload ──────────────────────────────────
+
+    DecisionMultipartUpload:
+      type: object
+      required: [json]
+      description: |
+        Upload local images, documents, or audio files directly from disk. Put your
+        JSON request fields in the `json` part and attach binary file parts.
+      properties:
+        json:
+          type: string
+          description: JSON request body (same fields as application/json) as a string.
+        image:
+          type: string
+          format: binary
+          description: Image file part (repeat for multiple images).
+        document:
+          type: string
+          format: binary
+          description: Document file part (repeat for up to 16 documents).
+        audio:
+          type: string
+          format: binary
+          description: Audio file part (repeat for multiple clips).
+
+    ExtractMultipartUpload:
+      type: object
+      required: [json]
+      description: |
+        Upload local documents directly from disk for field extraction. Put your
+        JSON request fields (`question` or `fields`) in the `json` part.
+      properties:
+        json:
+          type: string
+          description: JSON request body (`question` or `fields`, plus optional `state`) as a string.
+        document:
+          type: string
+          format: binary
+          description: Document file part (repeat for up to 16 documents).
+
+    GroundMultipartUpload:
+      type: object
+      required: [json]
+      description: |
+        Upload local images or a video clip directly from disk for visual grounding.
+        Put your JSON request fields (`question`, optional `kind`/`mode`) in the `json` part.
+      properties:
+        json:
+          type: string
+          description: JSON request body (same fields as application/json) as a string.
+        image:
+          type: string
+          format: binary
+          description: Image file part (repeat for multiple images).
+        video:
+          type: string
+          format: binary
+          description: Video clip file part (up to 200 MB).
+
+    AudioMultipartUpload:
+      type: object
+      required: [json, audio]
+      description: |
+        Upload a WAV audio clip directly from disk. Put `{"attr": "emotion" | "condition" | "sound_event"}`
+        in the `json` part and attach the WAV clip as `audio`.
+      properties:
+        json:
+          type: string
+          description: JSON request body containing `attr` (`emotion`, `condition`, or `sound_event`).
+        audio:
+          type: string
+          format: binary
+          description: Single WAV audio clip to classify.
+
+    SignalMultipartUpload:
+      type: object
+      required: [json]
+      description: |
+        Upload local CSV/JSON signal files (or optional context media) directly from disk.
+        Put your JSON request fields (`question`, optional `kind`/`options`) in the `json` part.
+      properties:
+        json:
+          type: string
+          description: JSON request body (same fields as application/json) as a string.
+        signal:
+          type: string
+          format: binary
+          description: Signal file part (CSV or JSON numeric data; repeat for multiple files).
+        image:
+          type: string
+          format: binary
+          description: Optional image context file part.
+        document:
+          type: string
+          format: binary
+          description: Optional document context file part.
+        audio:
+          type: string
+          format: binary
+          description: Optional audio context file part.
+
     # ── Input types ────────────────────────────────────────────
 
     ImageRef:
       type: object
       description: |
         An image to include as context. Provide either `url` (public HTTP/HTTPS) or
-        `b64` (base64-encoded bytes with `mime`). At most 16 images per request,
-        each ≤ 25 MB and ≤ 50 megapixels.
+        `b64` (base64-encoded bytes with `mime`). Each image ≤ 25 MB and ≤ 50 megapixels;
+        large image batches are automatically evaluated across map-reduce windows.
       properties:
         url:
           type: string
@@ -1258,7 +1754,9 @@ components:
         into the decision context. Supported formats: PDF, DOCX, PPTX, XLSX, JSON,
         CSV/TSV, TXT, Markdown, HTML, source code.
 
-        Limits: 25 MB per file, 16 documents per request, 48,000 extracted characters total.
+        Limits: 25 MB per file, up to 16 documents per request (additional documents are skipped
+        and reported in `document_notes`). Long documents are automatically chunked across
+        map-reduce windows.
       properties:
         url:
           type: string
@@ -1284,8 +1782,9 @@ components:
           description: Human-readable name for the signal.
         data:
           description: |
-            Signal data as `[channels][timesteps]` (list of lists). Each inner list is
-            one channel of samples.
+            Signal data as a 2-D `[channels][timesteps]` array, a 1-D array of
+            samples, or a base64-encoded raw numeric buffer (pair with `channels`
+            and `dtype`).
         channels:
           type: integer
           description: Number of channels (required when `data` is a base64 buffer).
@@ -1324,8 +1823,8 @@ components:
       enum: [fast, deep]
       default: fast
       description: |
-        `fast` — single-pass inference (lowest latency, default).
-        `deep` — adds a verification step for higher confidence on hard questions.
+        `fast`: single-pass inference (lowest latency, default).
+        `deep`: adds a verification step for higher confidence on hard questions.
         Any other value is rejected (422).
 
     DecisionFields:
@@ -1335,7 +1834,7 @@ components:
         state:
           type: string
           default: ""
-          description: Text context for the decision. May be empty when images or documents carry the context.
+          description: Text context for the decision. Optional when images, documents, or audio provide the context.
         images:
           type: array
           items:
@@ -1352,25 +1851,35 @@ components:
             $ref: "#/components/schemas/DocumentRef"
           description: Optional documents to include as context.
         question:
-          type: string
-          description: The question to decide.
+          oneOf:
+            - title: Single question
+              type: string
+            - title: Question list
+              type: array
+              minItems: 1
+              items:
+                type: string
+          description: |
+            The question to decide, or a list of questions to evaluate over the same
+            context. Question lists are not supported with audio, document attachments,
+            or very long text that has to be split into chunks.
         domain:
           type: string
-          description: Optional domain hint for specialized few-shot behavior (e.g., `finance`).
+          description: Optional domain hint (for example, finance or legal).
         mode:
           $ref: "#/components/schemas/Mode"
         think:
           type: boolean
           default: true
           description: |
-            Whether to allow a reasoning trace before deciding. Only honored in `fast`
-            mode; ignored for `deep`. Set to `false` for lowest latency.
+            Allow a brief reasoning step on ambiguous questions in fast mode. Ignored in
+            deep mode. Set to false for a guaranteed single pass (lowest latency).
         allow_abstain:
           type: boolean
           default: true
           description: |
-            When `true` (default), the model may abstain if it lacks confidence.
-            When `false`, abstention is replaced by the best-effort answer.
+            When true (default), Bivia may abstain if evidence is weak. Set to false to
+            force a best-effort answer instead.
 
     # ── Decision requests ──────────────────────────────────────
 
@@ -1379,6 +1888,9 @@ components:
         - $ref: "#/components/schemas/DecisionFields"
         - type: object
           required: [question]
+          properties:
+            question:
+              example: "Is this urgent?"
 
     ChoiceRequest:
       allOf:
@@ -1386,20 +1898,26 @@ components:
         - type: object
           required: [question, choices]
           properties:
+            question:
+              example: "Which team handles this?"
             choices:
               type: array
               minItems: 2
               maxItems: 26
               items:
                 type: string
-              description: The options to choose from (2–26 items).
+              example: ["billing", "refunds", "technical"]
+              description: Options to choose from (2 to 26 items).
 
     DecideRequest:
       allOf:
         - $ref: "#/components/schemas/DecisionFields"
         - type: object
           required: [question]
+          description: Question is required unless an audio clip carries the spoken command.
           properties:
+            question:
+              example: "Which team should handle this: Infra, Billing, or Growth?"
             outcomes:
               type: array
               minItems: 2
@@ -1407,8 +1925,8 @@ components:
               items:
                 type: string
               description: |
-                Candidate outcomes (2–26 items). When omitted, the model infers
-                options from the question text.
+                Optional list of allowed outcomes (2 to 26 items). Omit to let Bivia
+                infer the decision type and options from your question.
 
     ScoreRequest:
       allOf:
@@ -1416,6 +1934,8 @@ components:
         - type: object
           required: [question]
           properties:
+            question:
+              example: "How urgent is this (0=none, 1=critical)?"
             range:
               type: array
               minItems: 2
@@ -1423,12 +1943,13 @@ components:
               items:
                 type: number
               default: [0.0, 1.0]
-              description: Inclusive `[low, high]` of the numeric scale.
+              description: Low and high endpoints of the numeric scale (default 0 to 1).
             buckets:
               type: integer
               minimum: 2
+              maximum: 26
               default: 11
-              description: Number of evenly spaced levels on the scale.
+              description: Number of evenly spaced levels on the scale (2 to 26, default 11).
 
     SetRequest:
       allOf:
@@ -1436,11 +1957,14 @@ components:
         - type: object
           required: [question, options]
           properties:
+            question:
+              example: "Which actions apply?"
             options:
               type: array
               items:
                 type: string
-              description: The options to select from (zero or more may be selected).
+              example: ["cancel", "refund", "status"]
+              description: Candidate options to evaluate (zero or more may be selected).
 
     SpanRequest:
       type: object
@@ -1460,8 +1984,16 @@ components:
           items:
             $ref: "#/components/schemas/DocumentRef"
         question:
-          type: string
-          description: What to locate in the text.
+          oneOf:
+            - title: Single question
+              type: string
+            - title: Question list
+              type: array
+              minItems: 1
+              items:
+                type: string
+          example: "Where is the auto-renewal clause?"
+          description: What to locate in the input, or a list of questions over short text or images.
         domain:
           type: string
         audio:
@@ -1481,33 +2013,26 @@ components:
 
     GroundRequest:
       type: object
+      description: Provide either images (for image grounding) or video (for video grounding).
       properties:
         question:
           type: string
           default: ""
-          description: What to find (e.g., "the invoice total", "the crack"). Empty detects regions broadly.
+          example: "the red square"
+          description: What to locate (for example, "the invoice total" or "the red square"). Leave empty to detect regions broadly.
         images:
           type: array
           items:
             $ref: "#/components/schemas/ImageRef"
-          description: The image(s) to search.
-        documents:
-          type: array
-          items:
-            $ref: "#/components/schemas/DocumentRef"
-        state:
-          type: string
-          default: ""
+          example:
+            - url: https://example.com/shapes.png
+          description: Image(s) to search.
         domain:
           type: string
-        audio:
-          type: array
-          items:
-            $ref: "#/components/schemas/AudioRef"
-          description: 'Audio clips to decide over: each `{b64, mime}` or `{url}`. Only on deployments where /capabilities reports audio available.'
+          description: Optional domain hint.
         video:
           $ref: "#/components/schemas/VideoRef"
-          description: 'A video clip instead of images: the response is a video scan (`VideoGroundResult`).'
+          description: A video clip instead of images (returns a video scan with timestamps).
         mode:
           type: string
           enum: [fast, deep]
@@ -1547,44 +2072,23 @@ components:
           default: true
           description: 'Allow `status: "abstained"` (value null) when no candidate clears the confidence bar.'
 
-    VideoScanRequest:
+    AudioAttributeRequest:
       type: object
-      required: [video, query]
+      required: [attr, audio]
+      description: Classify emotion, recording quality, or sound events of a single audio clip.
       properties:
-        video:
-          $ref: "#/components/schemas/VideoRef"
-        query:
+        attr:
           type: string
-          description: What to find in the video.
-        kind:
-          type: string
-          enum: [object, event]
-          default: object
-          description: |
-            `object` — find temporal intervals where the object appears, with bounding boxes.
-            `event` — find the onset timestamp of a happening.
-        coarse_step:
-          type: number
-          exclusiveMinimum: 0
-          default: 5.0
-          description: Seconds between coarse scan samples.
-        fine_resolution:
-          type: number
-          exclusiveMinimum: 0
-          default: 0.5
-          description: Seconds between fine scan samples within detected intervals.
-        boxes_on_hits:
-          type: boolean
-          default: true
-          description: Whether to return per-frame bounding boxes on hit intervals.
-        max_probes:
-          type: integer
-          minimum: 1
-          default: 200
-          description: Maximum number of frames to probe.
-        allow_abstain:
-          type: boolean
-          default: true
+          enum: [emotion, condition, sound_event]
+          example: emotion
+          description: Attribute to classify (emotion for speaker tone, condition for recording quality, or sound_event for background sounds).
+        audio:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            $ref: "#/components/schemas/AudioRef"
+          description: Exactly one WAV audio clip to classify.
 
     DataDecisionRequest:
       type: object
@@ -1594,7 +2098,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SignalRef"
-          description: Raw numeric signals to analyze.
+          description: 'Raw numeric signals to analyze. Required for `kind: "insights"` and `"when"`.'
         state:
           type: string
           default: ""
@@ -1613,16 +2117,22 @@ components:
           description: 'Audio clips to decide over: each `{b64, mime}` or `{url}`. Only on deployments where /capabilities reports audio available.'
         question:
           type: string
+          example: "What stands out in this signal?"
+          description: The question to answer about the signal(s).
         options:
           type: array
           items:
             type: string
-          description: Candidate answers. Required for useful `choice` or `set` results.
+          description: Candidate answers. Required for `choice` or `set`; omit for `boolean`, `insights`, or `when`.
         kind:
           type: string
-          enum: [set, choice, boolean]
+          enum: [set, choice, boolean, insights, when]
           default: set
-          description: Which decision type to use.
+          description: |
+            Which decision or analysis mode to run: `set` (default), `choice`,
+            `boolean`, `insights`, or `when`. When `signals` are provided and both
+            `kind` and `options` are omitted, `when` or `insights` is inferred from
+            `question`.
         domain:
           type: string
         mode:
@@ -1638,38 +2148,44 @@ components:
 
     BatchRequest:
       type: object
+      required: [questions]
       properties:
         model:
           type: string
-          description: Accepted for compatibility. The response model is always `dec-1`.
+          description: Optional model name or alias from GET /v1/models (unknown values return HTTP 422).
         state:
           type: string
           default: ""
+          description: Shared text context for all questions.
         images:
           type: array
           items:
             $ref: "#/components/schemas/ImageRef"
+          description: Optional shared images (URL or base64).
         audio:
           type: array
           items:
             $ref: "#/components/schemas/AudioRef"
+          description: Optional shared audio clips (URL or base64).
         documents:
           type: array
           items:
             $ref: "#/components/schemas/DocumentRef"
+          description: Optional shared documents (up to 16, URL or base64).
         signals:
           type: array
           items:
             $ref: "#/components/schemas/SignalRef"
+          description: Optional shared numeric signals.
         assets:
           type: ["object", "null"]
           additionalProperties: true
-          description: 'System-One assets map: `{ name: { type: "image" | "audio", format, data_base64 } }`.'
+          description: 'Optional named assets map: { name: { type: "image" | "audio", format, data_base64 } }.'
         questions:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/BatchQuestion"
-          description: Map of question name → typed question definition.
+          description: Dictionary mapping each question name to its typed question definition.
         mode:
           $ref: "#/components/schemas/Mode"
 
@@ -1690,13 +2206,15 @@ components:
           description: Alternative to `instructions`.
         criteria:
           description: |
-            Choice options. An object maps option key → description; a list of names
+            Choice options. An object maps option key to description; a list of names
             is also accepted.
           oneOf:
-            - type: object
+            - title: Label descriptions
+              type: object
               additionalProperties:
                 type: string
-            - type: array
+            - title: Label list
+              type: array
               items:
                 x-stainless-any: true
         options:
@@ -1721,7 +2239,10 @@ components:
       properties:
         model:
           type: string
-          enum: [dec-1]
+          description: Model identifier that produced the answers (e.g., `dec-1`).
+        model_version:
+          type: string
+          description: Concrete model version (e.g., `0.2.0`) for drift detection.
         answers:
           type: object
           additionalProperties:
@@ -1737,7 +2258,7 @@ components:
 
     BatchChoiceAnswer:
       type: object
-      required: [type, choice, abstained]
+      required: [type, choice, abstain, abstained]
       properties:
         type:
           type: string
@@ -1750,12 +2271,17 @@ components:
           type: object
           additionalProperties:
             type: number
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
         abstained:
           type: boolean
+          description: Legacy alias for `abstain`.
 
     BatchBooleanAnswer:
       type: object
-      required: [type, abstained]
+      required: [type, abstain, abstained]
       properties:
         type:
           type: string
@@ -1765,29 +2291,34 @@ components:
           description: P(yes) in [0, 1].
         probability:
           type: number
-          description: Same as `noul` — P(yes).
+          description: Same as `noul` - P(yes).
         confidence:
           type: ["number", "null"]
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
         abstained:
           type: boolean
+          description: Legacy alias for `abstain`.
 
     BatchScoreAnswer:
       type: object
-      required: [type, score, abstained]
+      required: [type, score, abstain, abstained]
       properties:
         type:
           type: string
           enum: [score]
         score:
           type: ["number", "null"]
-          description: Expected value on [0, 1]. Null when abstained.
+          description: Expected level index on `0..N-1` (where `N` is the number of levels/buckets). Null when abstained.
         confidence:
           type: ["number", "null"]
         legend:
           type: object
           additionalProperties:
             type: string
-          description: Index → label mapping from the criteria array.
+          description: Index → label mapping from the criteria/levels array.
         probabilities:
           type: object
           additionalProperties:
@@ -1796,12 +2327,17 @@ components:
           type: object
           additionalProperties:
             type: number
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
         abstained:
           type: boolean
+          description: Legacy alias for `abstain`.
 
     BatchSetAnswer:
       type: object
-      required: [type, selected, abstained]
+      required: [type, selected, abstain, abstained]
       properties:
         type:
           type: string
@@ -1815,12 +2351,17 @@ components:
           type: object
           additionalProperties:
             type: number
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
         abstained:
           type: boolean
+          description: Legacy alias for `abstain`.
 
     BatchBoxAnswer:
       type: object
-      required: [type, abstained]
+      required: [type, abstain, abstained]
       properties:
         type:
           type: string
@@ -1841,8 +2382,13 @@ components:
           type: string
         confidence:
           type: ["number", "null"]
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
         abstained:
           type: boolean
+          description: Legacy alias for `abstain`.
 
     # ── Response types ─────────────────────────────────────────
 
@@ -1857,10 +2403,10 @@ components:
           type: string
           enum: [passed, conflict, insufficient, not_applicable]
           description: |
-            `passed` — verification confirmed the answer.
-            `conflict` — verification disagreed (triggers abstention in deep mode).
-            `insufficient` — not enough evidence to verify.
-            `not_applicable` — verification was not performed (fast mode).
+            `passed`: verification confirmed the answer.
+            `conflict`: verification disagreed (triggers abstention in deep mode).
+            `insufficient`: not enough evidence to verify.
+            `not_applicable`: verification was not performed (fast mode).
 
     EvidenceSpan:
       type: object
@@ -1875,6 +2421,9 @@ components:
         text:
           type: string
           description: The quoted substring.
+        document:
+          type: ["string", "null"]
+          description: Source document filename when extracted from an attached document, or `null` for `state`.
 
     Evidence:
       type: object
@@ -1892,8 +2441,8 @@ components:
         document:
           type: string
           description: |
-            Filename or URL of the document, or `(remaining)` for documents that were
-            never read because the context limit was already reached.
+            Filename or URL of the document, or `(remaining)` for documents past the
+            16-document per-request limit.
         status:
           type: string
           enum: [included, skipped]
@@ -1905,8 +2454,7 @@ components:
         truncated:
           type: boolean
           description: |
-            Present and `true` on an `included` document whose text was cut to fit the
-            context limit (about 48,000 characters).
+            Present and `true` on an `included` document if its text was truncated.
         reason:
           type: string
           description: Why the document was skipped.
@@ -1914,7 +2462,7 @@ components:
     EnvelopeBase:
       type: object
       description: |
-        The decision envelope — every decision endpoint returns this structure.
+        The decision envelope: every decision endpoint returns this structure.
         The `type` field indicates which decision type produced the answer, and
         `value` contains the typed result.
       required:
@@ -1938,8 +2486,11 @@ components:
           type: string
           enum: [answered, abstained]
           description: |
-            `answered` — the model produced a confident answer.
-            `abstained` — the model was not confident enough; `value` is `null`.
+            `answered`: the model produced a confident answer.
+            `abstained`: the model was not confident enough; `value` is `null`.
+        abstain:
+          type: boolean
+          description: Whether the model abstained (`true` when `status` is `abstained`).
         abstain_reason:
           type: ["string", "null"]
           enum:
@@ -1950,10 +2501,10 @@ components:
             - null
           description: |
             Why the model abstained. `null` when `status` is `answered`.
-            - `low_confidence` — probability mass was too spread out.
-            - `readout_disagreement` — deep verification found a conflict.
-            - `insufficient_evidence` — not enough context to decide.
-            - `unresolved_after_thinking` — reasoning did not resolve ambiguity.
+            - `low_confidence`: probability mass was too spread out.
+            - `readout_disagreement`: deep verification found a conflict.
+            - `insufficient_evidence`: not enough context to decide.
+            - `unresolved_after_thinking`: reasoning did not resolve ambiguity.
         mode:
           type: string
           enum: [fast, deep, audio]
@@ -1977,9 +2528,19 @@ components:
           type: string
           description: The model that produced this decision.
           example: dec-1
+        policy:
+          type: string
+          description: Decision policy used for this call (e.g., `fast-1`).
+          example: fast-1
         input_tokens:
           type: integer
           description: Total tokens processed (text + images + documents + audio).
+        context_tokens:
+          type: integer
+          description: Shared context tokens (present on per-item results in `QuestionBatchResponse`).
+        processed_tokens:
+          type: integer
+          description: Total tokens processed for this item (present on per-item results in `QuestionBatchResponse`).
         image_tokens:
           type: integer
           description: Image-specific subset of `input_tokens`.
@@ -2159,6 +2720,12 @@ components:
         input_tokens:
           type: integer
           description: Total tokens processed (text + images + documents + audio).
+        context_tokens:
+          type: integer
+          description: Shared context tokens (present on per-item results in `QuestionBatchResponse`).
+        processed_tokens:
+          type: integer
+          description: Total tokens processed for this item (present on per-item results in `QuestionBatchResponse`).
         image_tokens:
           type: integer
           description: Image-specific subset of `input_tokens`.
@@ -2189,10 +2756,197 @@ components:
           type: array
           items:
             type: object
+            properties:
+              start:
+                type: number
+                description: 'Interval start in seconds (`kind: "object"`).'
+              end:
+                type: number
+                description: 'Interval end in seconds (`kind: "object"`).'
+              peak_t:
+                type: number
+                description: 'Peak-confidence frame timestamp in seconds (`kind: "object"`).'
+              onset_t:
+                type: ["number", "null"]
+                description: 'Event onset timestamp in seconds (`kind: "event"`).'
+              confidence:
+                type: number
+              boxes:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GroundRegion"
           description: |
-            For `kind: "object"` — each hit has `start`, `end`, `peak_t`, `confidence`,
+            For `kind: "object"`: each hit has `start`, `end`, `peak_t`, `confidence`,
             and optional `boxes` (array of GroundRegion).
-            For `kind: "event"` — each hit has `onset_t` and `confidence`.
+            For `kind: "event"`: each hit has `onset_t` and `confidence`.
+        input_tokens:
+          type: integer
+        image_tokens:
+          type: integer
+        billable_tokens:
+          type: integer
+
+    QuestionBatchResponse:
+      type: object
+      description: Response when `question` is passed as an array of strings to `/decide`, `/boolean`, `/choice`, `/score`, `/set`, or `/span`.
+      required: [model, count, results, usage]
+      properties:
+        model:
+          type: string
+          example: dec-1
+        count:
+          type: integer
+          description: Number of questions answered.
+        results:
+          type: array
+          items:
+            anyOf:
+              - $ref: "#/components/schemas/BooleanDecision"
+              - $ref: "#/components/schemas/ChoiceDecision"
+              - $ref: "#/components/schemas/CategoricalDecision"
+              - $ref: "#/components/schemas/ScoreDecision"
+              - $ref: "#/components/schemas/SetDecision"
+              - $ref: "#/components/schemas/SpanDecision"
+              - $ref: "#/components/schemas/GroundDecision"
+          description: Individual decision envelopes in request order.
+        usage:
+          $ref: "#/components/schemas/Usage"
+
+    AudioAttributeDecision:
+      type: object
+      description: Result of `POST /audio/attribute`.
+      required: [type, attribute, value, label, scores, status]
+      properties:
+        type:
+          type: string
+          enum: [attribute]
+        attribute:
+          type: string
+          enum: [emotion, condition, sound_event]
+        value:
+          type: ["string", "null"]
+          description: Top predicted class label.
+        label:
+          type: ["string", "null"]
+          description: Same as `value`.
+        scores:
+          type: object
+          additionalProperties:
+            type: number
+          description: Probability distribution across all classes for the requested attribute.
+        status:
+          type: string
+          enum: [answered, abstained]
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
+        input_tokens:
+          type: integer
+        image_tokens:
+          type: integer
+        billable_tokens:
+          type: integer
+
+    InsightsDecision:
+      type: object
+      description: 'Deterministic ranked findings returned by `POST /ds` with `kind: "insights"`.'
+      required: [type, value, insights, summary, status]
+      properties:
+        type:
+          type: string
+          enum: [insights]
+        value:
+          type: array
+          items:
+            type: string
+          description: Plain-language finding strings ranked by effect size.
+        insights:
+          type: array
+          items:
+            type: object
+            required: [category, finding, confidence, evidence]
+            properties:
+              category:
+                type: string
+                description: Finding category (e.g., `trend`, `outliers`, `changepoint`, `seasonality`).
+              finding:
+                type: string
+              confidence:
+                type: number
+              evidence:
+                type: string
+                description: Statistical test evidence (e.g., `Mann-Kendall tau=+1.00, p=0.000`).
+        summary:
+          type: string
+          description: Templated plain-language summary of the findings.
+        status:
+          type: string
+          enum: [answered, abstained]
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
+        input_tokens:
+          type: integer
+        image_tokens:
+          type: integer
+        billable_tokens:
+          type: integer
+
+    LocalizationPoint:
+      type: object
+      required: [index]
+      properties:
+        index:
+          type: integer
+          description: Zero-based sample index.
+        seconds:
+          type: ["number", "null"]
+          description: Timestamp in seconds (present when `fs` is provided on the signal).
+
+    LocalizationDecision:
+      type: object
+      description: 'Deterministic temporal localization returned by `POST /ds` with `kind: "when"`.'
+      required: [type, value, summary, status]
+      properties:
+        type:
+          type: string
+          enum: [localization]
+        value:
+          type: array
+          items:
+            type: object
+            required: [signal, kind, at, detail, confidence]
+            properties:
+              signal:
+                type: string
+                description: Name of the signal where the event occurred.
+              kind:
+                type: string
+                description: Event kind (e.g., `spike`, `shift`).
+              at:
+                $ref: "#/components/schemas/LocalizationPoint"
+              span:
+                type: object
+                properties:
+                  start:
+                    $ref: "#/components/schemas/LocalizationPoint"
+                  end:
+                    $ref: "#/components/schemas/LocalizationPoint"
+              detail:
+                type: string
+              confidence:
+                type: number
+        summary:
+          type: string
+        status:
+          type: string
+          enum: [answered, abstained]
+        abstain:
+          type: boolean
+        abstain_reason:
+          type: ["string", "null"]
         input_tokens:
           type: integer
         image_tokens:
@@ -2207,15 +2961,21 @@ components:
         questions:
           type: integer
           description: Number of questions in the batch request.
+        context_tokens:
+          type: integer
+          description: Tokens in the shared context (billed once).
         input_tokens:
           type: integer
-          description: Sum of per-question input tokens.
+          description: Shared context tokens plus marginal question tokens.
+        processed_tokens:
+          type: integer
+          description: Total tokens processed across all questions.
         output_tokens:
           type: integer
           description: Typically 0 for decision readouts.
         billable_tokens:
           type: integer
-          description: Sum of per-question billing token minimums.
+          description: Billable token count for the call (`max(1000, input_tokens)`).
 
     Capabilities:
       type: object
@@ -2261,6 +3021,14 @@ components:
               name:
                 type: string
                 description: What clients pass as `model`.
+              version:
+                type: string
+                description: Concrete model version (echoed as `model_version` on `/v1/systemone`).
+              aliases:
+                type: array
+                items:
+                  type: string
+                description: Accepted model aliases.
               description:
                 type: string
               release_date:
@@ -2361,27 +3129,31 @@ components:
 
     ExtractRequest:
       type: object
-      description: Copy the exact value of one field (`question`) or several (`fields`) from a document, with character offsets.
+      description: Provide state or documents, plus either question (single field) or fields (multiple fields).
       properties:
         state:
           type: string
           default: ""
-          description: The document text. Documents add to it.
+          example: "Either party may terminate this agreement with 60 days written notice."
+          description: Text to extract fields from. Optional when documents are attached.
         documents:
           type: ["array", "null"]
           items:
             $ref: "#/components/schemas/DocumentRef"
           description: |
-            Files whose text is added to the state as context (pdf, docx, pptx, xlsx, txt, md, csv, json, html,
-            source code), each `{b64 | url, filename?, mime?}`. Per-file status comes back in `document_notes`.
+            Documents whose text is extracted and searched (PDF, DOCX, PPTX, XLSX,
+            TXT, Markdown, CSV, JSON, HTML, or source code). Per-file status is
+            returned in document_notes.
         question:
           type: ["string", "null"]
-          description: One field to extract, e.g. "termination notice period".
+          example: "termination notice period"
+          description: Single field name to extract (for example, "termination notice period").
         fields:
           type: ["array", "null"]
           items:
             type: string
-          description: Several fields at once; the response maps each to its value.
+          example: ["termination notice period", "governing law"]
+          description: Multiple field names to extract in one call; the response maps each name to its value.
       examples:
         - state: Either party may terminate this agreement with 60 days written notice.
           question: termination notice period

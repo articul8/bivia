@@ -21,7 +21,7 @@ The script prints each answer, the findings it passes to the decision, and the d
 | `data/delay_email.png` | The supplier's delay notice, in Japanese | `images[]` |
 | `data/dock_photo.jpg` | The damaged shipment at the dock | `images[]` to `/ground` |
 | `data/gauge.json` | 96 bore-diameter readings | `signals[]` to `/ds` |
-| `data/call.mp4` | 41-second recorded customer video call | `video` to `/ground/video` |
+| `data/call.mp4` | 41-second recorded customer video call | `video` to `/ground` |
 
 ## Step 1: one question per input
 
@@ -33,7 +33,7 @@ The questions are in English; the documents are in Japanese.
 | Which clauses apply if we move away from Toho? | `/set` | 8 contract articles; any number can apply |
 | Is Toho's part quality slipping? | `/ds` | 4 process patterns, `kind: "set"` |
 | Find the broken crate in the dock photo | `/ground` | none |
-| When does the customer look angry on the call? | `/ground/video` | none |
+| When does the customer look angry on the call? | `/ground` | none |
 | Which supplier should we choose? | `/choice` | 4 options |
 
 A `/set` call looks like `/choice`, but any number of `options` can be true:
@@ -43,7 +43,7 @@ POST /set
 {
   "state": "We are Acme Manufacturing ... we plan to move GH-220 to another supplier.",
   "question": "Which contract clauses create a right, a cost, or a deadline for us if we move away from Toho Seiki?",
-  "options": ["Art. 1 — Purpose (第1条)", "Art. 5 — Late-delivery damages (第5条)", "..."],
+  "options": ["Art. 1: Purpose (第1条)", "Art. 5: Late-delivery damages (第5条)", "..."],
   "documents": [{ "b64": "<contract PDF>", "mime": "application/pdf" }],
   "images": [{ "b64": "<scorecard>", "mime": "image/png" }],
   "mode": "fast",

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "TKT-1",
+    "text": "Please cancel my subscription immediately and issue a full refund for this month."
+  },
+  {
+    "id": "TKT-2",
+    "text": "Hey, the invoice looks slightly different from last quarter; not sure if that's because of the seat change we discussed with Alex or a billing error."
+  },
+  {
+    "id": "TKT-3",
+    "text": "Following up on our call earlier. Can you check?"
+  }
+]

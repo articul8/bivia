@@ -2,31 +2,41 @@
 
 <p>
   <a href="https://app.articul8.ai/registration?source=bivia&code=bivia"><img alt="Get an API key" src="https://img.shields.io/badge/Get_an_API_key-0A66C2?style=for-the-badge"></a>
-  <a href="https://docs.articul8.ai/bivia"><img alt="Read the docs" src="https://img.shields.io/badge/Read_the_docs-2EA44F?style=for-the-badge"></a>
+  <a href="https://docs.articul8.ai/bivia"><img alt="API Docs" src="https://img.shields.io/badge/API_Docs-2EA44F?style=for-the-badge"></a>
+  <a href="openapi.yaml"><img alt="OpenAPI 3.1" src="https://img.shields.io/badge/OpenAPI-3.1-6BA539?style=for-the-badge"></a>
 </p>
 
-Bivia is a **calibrated decision engine** by [Articul8 AI](https://articul8.ai/?utm_source=github&utm_medium=readme&utm_campaign=bivia&utm_content=intro). Ask a question with context — text, images, audio, documents, or signals — and get back a **typed, structured answer** with a probability distribution and honest abstention when the model isn't confident enough.
+Bivia is a **calibrated decision model** by [Articul8 AI](https://articul8.ai/?utm_source=github&utm_medium=readme&utm_campaign=bivia&utm_content=intro). Send a question with context (text, documents, images, audio, video, or raw numeric signals) and receive a **typed, machine-readable decision** with calibrated probabilities, traceable evidence, and explicit abstention when confidence is insufficient.
 
-No free-form text. No guessing. Just decisions you can act on.
+Built for production workflows where free-form LLM text is too brittle, uncalibrated, or unauditable.
 
-**[Get your API key →](https://app.articul8.ai/registration?source=bivia&code=bivia)** &nbsp;·&nbsp; **[Read the docs →](https://docs.articul8.ai/bivia)**
+**[API Documentation →](https://docs.articul8.ai/bivia)** &nbsp;·&nbsp; **[Get an API Key →](https://app.articul8.ai/registration?source=bivia&code=bivia)** &nbsp;·&nbsp; **[cURL Examples →](api-examples/curl)** &nbsp;·&nbsp; **[Cookbooks →](cookbooks)**
 
-## What makes Bivia different
+---
 
-- **Typed outputs** — yes/no, pick-one, numeric score, multi-select, text span, or bounding box. Every answer is machine-readable.
-- **Calibrated probabilities** — not softmax scores, real calibrated confidence you can threshold on.
-- **Honest abstention** — when the model isn't sure, it says so. You always know whether to trust the answer.
-- **Multimodal** — text, images, audio, documents, and raw signals in one API.
-- **Evidence** — every answer traces back to the input with character offsets or bounding boxes.
+## Why Bivia for Enterprise Workflows
 
-## Quick start
+- **Deterministic, typed contracts:** `boolean`, `choice`, `decide`, `score`, `set`, `span`, `extract`, `ground` (image & video), `audio/attribute` (emotion, condition, sound event), `ds` (signal decisions, `insights`, `when` localization), and `/v1/systemone` batching. Every response fits a strict schema ready for downstream automation.
+- **Calibrated confidence:** Real calibrated probability distributions you can set SLA and escalation thresholds on, not uncalibrated softmax scores.
+- **Safe abstention & human-in-the-loop:** When evidence is ambiguous or missing, Bivia returns `status: "abstained"` instead of hallucinating, so uncertain cases route cleanly to human review.
+- **Auditable evidence:** Trace answers back to source character offsets, verbatim extractions, image bounding boxes, video timestamps, or signal spikes.
+- **Unified multimodal API:** One consistent API across text, PDFs, images, audio, video, and time-series signals, including shared-context batching (`/v1/systemone`).
 
-1. **[Sign up and get an API key](https://app.articul8.ai/registration?source=bivia&code=bivia).**
-2. Make your first decision:
+For full endpoint reference, request/response schemas, modes (`fast` / `deep`), and multimodal upload guides, see **[docs.articul8.ai/bivia](https://docs.articul8.ai/bivia)**.
+
+---
+
+## Quickstart
+
+1. **[Create an API key](https://app.articul8.ai/registration?source=bivia&code=bivia)** and export it:
 
 ```bash
-export A8_API_KEY="your-key"
+export A8_API_KEY="your-api-key"
+```
 
+2. Run your first decision:
+
+```bash
 curl -s https://api.articul8.ai/bivia/boolean \
   -H "Authorization: Bearer $A8_API_KEY" \
   -H "Content-Type: application/json" \
@@ -47,139 +57,52 @@ curl -s https://api.articul8.ai/bivia/boolean \
 }
 ```
 
-**Next:** browse every endpoint, parameter, and response in the **[API docs](https://docs.articul8.ai/bivia)**, run the ready-made scripts in [`examples/curl`](examples/curl), or try an end-to-end recipe in the **[Cookbook](cookbooks)**.
+Next: explore the full **[API Documentation](https://docs.articul8.ai/bivia)** or try a runnable recipe in [`cookbooks/`](cookbooks).
 
-## Cookbook
+---
 
-Runnable recipes with sample inputs, in Python and curl. See [`cookbooks/`](cookbooks) for all of them.
+## What's in This Repository
 
-| Recipe | What it shows |
-|---|---|
-| [Find the moment in a video](cookbooks/01-every-modality/video-find-the-moment) | When something is visible, or starts, in a whole video file |
-| [Box the damage in a photo](cookbooks/01-every-modality/image-box-the-damage) | Labelled bounding boxes in an image |
-| [Quote it verbatim](cookbooks/01-every-modality/span-quote-it-verbatim) | The exact words that answer a question, with character offsets |
-| [Ask a French PDF in French](cookbooks/01-every-modality/french-pdf) | Questions over a PDF in any language |
-| [Read a raw sensor signal](cookbooks/01-every-modality/sensor-signal-patterns) | Patterns in raw numeric readings |
-| [Supplier dispute](cookbooks/02-evidence-changes-the-decision/supplier-dispute) | One question per input across video, documents, images and signals, chained into one decision |
-| [Insurance claim flips with one new record](cookbooks/02-evidence-changes-the-decision/claim-flips-with-new-record) | Abstain, fetch more evidence, ask again |
-| [Is the vendor sanctioned?](cookbooks/03-knowing-when-to-abstain/vendor-sanctions-check) | Route the checks Bivia can't settle to a human |
+| Directory / File | Purpose |
+| :--- | :--- |
+| **[`openapi.yaml`](openapi.yaml)** | Official OpenAPI 3.1 specification (source of truth for client generation and [docs.articul8.ai/bivia](https://docs.articul8.ai/bivia)) |
+| **[`cookbooks/`](cookbooks)** | End-to-end production recipes with sample data in Python and Bash |
+| **[`api-examples/curl/`](api-examples/curl)** | Copy-paste `curl` examples for every endpoint, modality, and batching pattern |
+| **[`CHANGELOG.md`](CHANGELOG.md)** | API and repository release notes |
 
-## SDKs
+---
+
+## Featured Enterprise Cookbooks
+
+Runnable workflows with sample inputs. See **[`cookbooks/`](cookbooks)** for all 19 recipes.
+
+| Workflow | Pattern Demonstrated |
+| :--- | :--- |
+| [AI Agent Action Approval Gate](cookbooks/05-ai-workflows/agent-action-gate) | Approve, block, or escalate proposed agent tool calls before execution (`/choice`) |
+| [RAG & LLM Hallucination Gate](cookbooks/05-ai-workflows/rag-hallucination-gate) | Verify LLM outputs against source documents (`/boolean`) with verbatim citations (`/span`) |
+| [Adaptive Escalation (`fast` → `deep` → Human)](cookbooks/03-knowing-when-to-abstain/adaptive-fast-deep-human) | Confidence-thresholded routing from fast inference to deep verification to human review |
+| [Contract Field Audit](cookbooks/01-every-modality/contract-field-audit) | Verbatim clause extraction (`/extract`) paired with batched compliance checks |
+| [Invoice-to-PO 3-Way Match](cookbooks/06-multimodal-pipelines/invoice-po-match) | Cross-document extraction, visual grounding on invoices, and automated match verification |
+| [Customer Call Triage](cookbooks/01-every-modality/audio-call-triage) | Speaker emotion & call quality classification (`/audio/attribute`) + team routing (`/choice`) |
+
+---
+
+## Official SDKs
+
+All SDKs read `$A8_API_KEY` automatically and mirror the [API documentation](https://docs.articul8.ai/bivia).
 
 | Language | Install | Repository |
-|---|---|---|
+| :--- | :--- | :--- |
 | **Python** | `pip install bivia` | [articul8/bivia-python](https://github.com/articul8/bivia-python) |
 | **Node.js** | `npm install @articul8/bivia` | [articul8/bivia-node](https://github.com/articul8/bivia-node) |
 | **Go** | `go get github.com/articul8/bivia-go` | [articul8/bivia-go](https://github.com/articul8/bivia-go) |
 | **Rust** | `cargo add bivia` | [articul8/bivia-rust](https://github.com/articul8/bivia-rust) |
 
-### Python
+---
 
-```python
-from bivia import Bivia
+## Support & Licensing
 
-client = Bivia()  # reads $A8_API_KEY
-
-result = client.decisions.boolean(
-    state="Customer threatened to cancel today.",
-    question="Is this urgent?",
-)
-print(result.value, result.probability)  # "yes" 0.92
-```
-
-### Node.js
-
-```typescript
-import Bivia from '@articul8/bivia';
-
-const client = new Bivia();  // reads $A8_API_KEY
-
-const result = await client.decisions.boolean({
-  state: 'Customer threatened to cancel today.',
-  question: 'Is this urgent?',
-});
-console.log(result.value, result.probability);  // "yes" 0.92
-```
-
-### Go
-
-```go
-client := bivia.NewClient()  // reads $A8_API_KEY
-
-result, _ := client.Decisions.Boolean(ctx, &bivia.BooleanParams{
-    Question: "Is this urgent?",
-    State:    bivia.String("Customer threatened to cancel today."),
-})
-fmt.Println(result.Value, result.Probability)  // "yes" 0.92
-```
-
-## Decision types
-
-| Endpoint | What it returns |
-|---|---|
-| `POST /boolean` | `yes` or `no` with P(value) |
-| `POST /choice` | One label from your list, with distribution |
-| `POST /decide` | Auto-detects the best type from the question |
-| `POST /score` | A number on your scale, with per-level mass |
-| `POST /set` | Zero or more labels (multi-select) |
-| `POST /span` | Character offsets into the input text |
-| `POST /extract` | Exact field values copied from document text, with offsets |
-| `POST /ground` | Bounding boxes in an image or temporal intervals in a video |
-| `POST /ds` | Decision over profiled numeric signals |
-| `POST /v1/systemone` | Multiple named typed answers in a single batch call |
-
-Request and response schemas for each endpoint are in the **[API docs](https://docs.articul8.ai/bivia)**.
-
-## Abstention
-
-When Bivia isn't confident, it abstains instead of guessing:
-
-```json
-{
-  "status": "abstained",
-  "value": null,
-  "abstain_reason": "low_confidence",
-  "distribution": { "yes": 0.52, "no": 0.48 }
-}
-```
-
-Set `"allow_abstain": false` to force a best-effort answer.
-
-## Modes
-
-- **`fast`** (default) — single-pass, lowest latency
-- **`deep`** — adds verification for higher confidence on hard questions
-
-## Multimodal inputs
-
-Every endpoint accepts text, images, audio, documents, and signals:
-
-```python
-result = client.decisions.choice(
-    question="Which team name is in the image?",
-    choices=["billing", "technical"],
-    images=[{"url": "https://example.com/label.png"}],
-)
-```
-
-## Documentation
-
-**[docs.articul8.ai/bivia](https://docs.articul8.ai/bivia)** — the full Bivia API reference.
-
-- OpenAPI spec: [`openapi.yaml`](openapi.yaml)
-- curl examples for every endpoint: [`examples/curl`](examples/curl)
-- End-to-end recipes: [`cookbooks`](cookbooks)
-
-## Model
-
-The current model is **`dec-1`** (Bivia foundation decision model). Discover available models via `GET /v1/models`.
-
-## Get started
-
-Ready to build? **[Sign up](https://app.articul8.ai/registration?source=bivia&code=bivia)** to get your API key, or read the [docs](https://docs.articul8.ai/bivia).
-
-Questions? Email [support@articul8.ai](mailto:support@articul8.ai).
-
-## License
-
-Proprietary. See [Terms of Service](https://articul8.ai/eula).
+- **Documentation:** [docs.articul8.ai/bivia](https://docs.articul8.ai/bivia)
+- **API Keys & Console:** [app.articul8.ai](https://app.articul8.ai/registration?source=bivia&code=bivia)
+- **Enterprise & Technical Support:** [support@articul8.ai](mailto:support@articul8.ai)
+- **License:** Cookbooks, examples, and OpenAPI specification are licensed under the [Apache License 2.0](LICENSE). Pre-built application binaries (Bivia Desktop, CLI, Turbo, and Browser Extension) distributed via GitHub Releases are proprietary software governed by the [Articul8 EULA](https://articul8.ai/eula).

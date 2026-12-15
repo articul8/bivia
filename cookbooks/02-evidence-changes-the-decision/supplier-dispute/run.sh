@@ -41,9 +41,9 @@ CLAUSES=$(jq -n --rawfile pdf "$CONTRACT" --rawfile img "$SCORECARD" --arg us "$
     state: "\($us) Toho Seiki keeps shipping late and we plan to move GH-220 to another supplier. The screenshot is our supplier scorecard.",
     question: "Which contract clauses create a right, a cost, or a deadline for us if we move away from Toho Seiki?",
     options: [
-      "Art. 1 — Purpose (第1条)", "Art. 5 — Late-delivery damages (第5条)", "Art. 8 — Quality warranty (第8条)",
-      "Art. 12 — Term & automatic renewal (第12条)", "Art. 14 — Termination for repeated late delivery (第14条)",
-      "Art. 16 — Minimum purchase volume (第16条)", "Art. 19 — Governing law (第19条)", "Art. 20 — Confidentiality (第20条)"
+      "Art. 1: Purpose (第1条)", "Art. 5: Late-delivery damages (第5条)", "Art. 8: Quality warranty (第8条)",
+      "Art. 12: Term & automatic renewal (第12条)", "Art. 14: Termination for repeated late delivery (第14条)",
+      "Art. 16: Minimum purchase volume (第16条)", "Art. 19: Governing law (第19条)", "Art. 20: Confidentiality (第20条)"
     ],
     images: [{b64: $img, mime: "image/png"}],
     documents: [{b64: $pdf, mime: "application/pdf"}],
@@ -67,12 +67,12 @@ CRATE=$(jq -n --rawfile img "$DOCK" '{
   }' | bivia /ground)
 echo "$CRATE" | jq -c '{found, value}'
 
-echo "== When does the customer look angry on the call?  (/ground/video)"
+echo "== When does the customer look angry on the call?  (/ground)"
 ANGRY=$(jq -n --rawfile vid "$VIDEO" '{
     video: {b64: $vid, mime: "video/mp4"},
-    query: "the customer on the call looks angry", kind: "object",
+    question: "the customer on the call looks angry", kind: "object",
     coarse_step: 3, fine_resolution: 0.5, boxes_on_hits: false, max_probes: 80
-  }' | bivia /ground/video)
+  }' | bivia /ground)
 echo "$ANGRY" | jq -c '{hits}'
 
 echo "== Which supplier should we choose?  (/choice, PDF + screenshots)"

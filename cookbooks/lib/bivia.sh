@@ -10,7 +10,7 @@ BIVIA_URL="${BIVIA_URL:-https://api.articul8.ai/bivia}"
 BIVIA_TMP="$(mktemp -d)"
 trap 'rm -rf "$BIVIA_TMP"' EXIT
 
-# bivia /endpoint   — POST the JSON body read from stdin, print the JSON response.
+# bivia /endpoint   : POST the JSON body read from stdin, print the JSON response.
 bivia() {
   curl -sS -X POST "${BIVIA_URL%/}$1" \
     -H "Content-Type: application/json" \
@@ -18,7 +18,7 @@ bivia() {
     --data-binary @- --max-time 300
 }
 
-# b64 path   — base64-encode a file into $BIVIA_TMP and print the path of the encoded copy.
+# b64 path          : base64-encode a file into $BIVIA_TMP and print the path of the encoded copy.
 # Pass it to jq with --rawfile; large files are too big for --arg.
 b64() {
   local out="$BIVIA_TMP/$(basename "$1").b64"

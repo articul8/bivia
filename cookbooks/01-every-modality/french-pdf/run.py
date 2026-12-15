@@ -3,13 +3,11 @@
     python3 run.py
 """
 import pathlib
-import sys
+
+from bivia import Bivia
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "lib"))
-from bivia import bivia, file  # noqa: E402
-
-pdf = file(HERE / "data" / "dossier_sinistre.pdf", filename="dossier_sinistre.pdf")
+pdf_path = HERE / "data" / "dossier_sinistre.pdf"
 state = "Pièce jointe : un dossier de sinistre automobile de 5 pages (PDF). Répondez uniquement d'après le contenu du dossier."
 
 QUESTIONS = [
@@ -25,17 +23,28 @@ QUESTIONS = [
     {"q": "Quelle part de responsabilité a été retenue pour l'assurée ?", "choices": ["0 %", "50 %", "100 %"]},
 ]
 
+client = Bivia()
+
 for item in QUESTIONS:
-    endpoint = "/choice" if "choices" in item else "/boolean"
-    body = {"state": state, "question": item["q"], "documents": [pdf], "mode": "fast", "allow_abstain": True}
     if "choices" in item:
-        body["choices"] = item["choices"]
-    r = bivia(endpoint, body)
-    res = r["response"]
-    if r["http"] != 200:
-        shown = f"HTTP {r['http']} {str(res)[:160]}"
-    elif res.get("status") == "abstained":
-        shown = f"abstained: {res.get('abstain_reason')}"
+        res = client.decisions.choice(
+            state=state,
+            question=item["q"],
+            choices=item["choices"],
+            documents=[pdf_path],
+            mode="fast",
+            allow_abstain=True,
+        )
     else:
-        shown = f"{res['value']} {res['probability'] * 100:.1f}%"
+        res = client.decisions.boolean(
+            state=state,
+            question=item["q"],
+            documents=[pdf_path],
+            mode="fast",
+            allow_abstain=True,
+        )
+    if res.status == "abstained":
+        shown = f"abstained: {res.abstain_reason}"
+    else:
+        shown = f"{res.value} {res.probability * 100:.1f}%"
     print(f"{item['q']}\n    → {shown}")

@@ -1,0 +1,11 @@
+MASTER SERVICES AGREEMENT
+
+This Master Services Agreement ("Agreement") is entered into as of January 15, 2026 ("Effective Date") between Northwind Cloud Inc. ("Provider") and Acme Logistics Corp. ("Customer").
+
+1. TERM AND RENEWAL. The initial term is twelve (12) months from the Effective Date. This Agreement automatically renews for successive 12-month periods unless either party provides written notice of non-renewal at least 60 days prior to the end of the then-current term.
+
+2. FEES AND PAYMENT. Invoices are due net 45 days from the invoice date. Late balances accrue interest at 1.5% per month.
+
+3. LIMITATION OF LIABILITY. Except for breaches of confidentiality or indemnification obligations, each party's aggregate liability under this Agreement shall not exceed the total fees paid by Customer in the twelve (12) months preceding the claim.
+
+4. GOVERNING LAW. This Agreement is governed by the laws of the State of Delaware, excluding its conflict-of-laws rules.

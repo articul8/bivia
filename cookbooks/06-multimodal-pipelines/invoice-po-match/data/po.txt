@@ -1,0 +1,6 @@
+PURCHASE ORDER
+PO Number: PO-2026-4410
+Vendor: Apex Industrial Supply
+Item: Hydraulic Valve Assembly (Qty 10 @ $450.00)
+Approved Total: $4,500.00
+Payment Terms: Net 30

@@ -1,0 +1,13 @@
+{
+  "source": "Refund Policy (v4.2): Annual plans may be refunded in full within 14 calendar days of purchase. Monthly plans are non-refundable once the billing cycle starts, except in cases of verified duplicate charges.",
+  "drafts": [
+    {
+      "label": "grounded",
+      "answer": "You can get a full refund on an annual plan within 14 calendar days of purchase."
+    },
+    {
+      "label": "hallucinated",
+      "answer": "Both annual and monthly plans are eligible for a full refund within 30 days of purchase."
+    }
+  ]
+}
